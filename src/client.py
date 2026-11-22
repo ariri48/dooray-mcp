@@ -66,6 +66,27 @@ from .projects import resolve_project_alias
 
 # .env 로드 (dooray-mcp 루트 디렉토리에서)
 _env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+
+
+def _load_central_token() -> None:
+    """2026-11-23: 토큰은 기계마다 한 곳(~/.config/dooray/api.env)에 둔다(DOORAY_CRED_FILE 로 바꿀 수 있음).
+    있으면 .env 보다 먼저 넣는다 — load_dotenv 는 이미 있는 값을 덮지 않으므로 공통 파일이 이긴다."""
+    path = os.environ.get("DOORAY_CRED_FILE") or os.path.expanduser("~/.config/dooray/api.env")
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                v = v.strip().strip('"').strip("'")
+                if v.lower().startswith("dooray-api "):
+                    v = v[len("dooray-api "):].strip()
+                if k.strip() in ("DOORAY_API_TOKEN", "DOORAY_TOKEN") and v:
+                    os.environ["DOORAY_API_TOKEN"] = v
+                    return
+    except OSError:
+        pass
+
+
+_load_central_token()
 load_dotenv(_env_path)
 
 
