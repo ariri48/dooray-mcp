@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from typing import Any
 
@@ -90,37 +91,60 @@ _load_central_token()
 load_dotenv(_env_path)
 
 
+_DIALOG_LOCK = threading.Lock()
+_dialog_already_shown = False
+_DIALOG_GIVE_UP_SEC = 120
+
+
+def _token_prompt_enabled() -> bool:
+    """DOORAY_TOKEN_PROMPT=0 이면 입력 창을 띄우지 않는다(개인 PC용 스위치)."""
+    return os.environ.get("DOORAY_TOKEN_PROMPT", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def _prompt_api_token_dialog() -> str:
     """API 토큰 입력 창 표시 (공용 PC용 — 파일 저장 없이 메모리에만 보관).
 
     .env에 DOORAY_API_TOKEN이 비어있을 때 첫 사용 시 호출됩니다.
     macOS 전용 (osascript). 취소하거나 GUI가 없으면 빈 문자열 반환.
+
+    2026-11-23: 창이 끝없이 뜨던 문제 수정
+    - 서버 프로세스당 한 번만 띄운다(취소해도 다시 묻지 않음 → 재시작하면 다시 물음).
+    - 동시에 여러 요청이 와도 창은 하나만.
+    - 서버가 먼저 꺼져도 창이 남지 않게 120초 뒤 스스로 닫힌다.
     """
+    global _dialog_already_shown
     import subprocess
     import sys as _sys
 
-    if _sys.platform != "darwin":
+    if _sys.platform != "darwin" or not _token_prompt_enabled():
         return ""
 
-    script = (
-        'set dlg to display dialog '
-        '"Dooray API 토큰을 입력하세요 (형식: org_id:token)\n\n'
-        '공용 PC 보호를 위해 토큰은 저장되지 않으며,\n'
-        'Claude Code를 종료하면 사라집니다." '
-        'default answer "" with hidden answer '
-        'with title "Dooray MCP 인증" with icon caution\n'
-        'text returned of dlg'
-    )
-    try:
-        result = subprocess.run(
-            ["osascript", "-e", script],
-            capture_output=True, text=True, timeout=180,
+    with _DIALOG_LOCK:
+        if _dialog_already_shown:
+            return ""
+        _dialog_already_shown = True
+
+        script = (
+            'set dlg to display dialog '
+            '"Dooray API 토큰을 입력하세요 (형식: org_id:token)\n\n'
+            '공용 PC 보호를 위해 토큰은 저장되지 않으며,\n'
+            'Claude Code를 종료하면 사라집니다." '
+            'default answer "" with hidden answer '
+            'with title "Dooray MCP 인증" with icon caution '
+            f'giving up after {_DIALOG_GIVE_UP_SEC}\n'
+            'if gave up of dlg then return ""\n'
+            'text returned of dlg'
         )
-    except (subprocess.TimeoutExpired, OSError):
-        return ""
-    if result.returncode != 0:  # 사용자가 취소
-        return ""
-    return result.stdout.strip()
+        try:
+            result = subprocess.run(
+                ["osascript", "-e", script],
+                capture_output=True, text=True, timeout=_DIALOG_GIVE_UP_SEC + 10,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return ""
+        if result.returncode != 0:  # 사용자가 취소
+            return ""
+        return result.stdout.strip()
 
 
 class DoorayClient:
@@ -147,7 +171,7 @@ class DoorayClient:
             raise ValidationError(
                 "DOORAY_API_TOKEN이 설정되지 않았습니다. "
                 "개인 PC라면 .env 파일에 토큰을 설정하고, "
-                "공용 PC라면 다시 시도하여 입력 창에 토큰을 입력하세요. "
+                "공용 PC라면 Claude Code를 다시 시작한 뒤 입력 창에 토큰을 입력하세요. "
                 "(Dooray > 설정 > API 토큰에서 발급)"
             )
         if not self.tenant_id:
