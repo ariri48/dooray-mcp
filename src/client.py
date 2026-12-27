@@ -1968,16 +1968,19 @@ class DoorayClient:
         keyword = keyword.strip().lower()
 
         # 대상 프로젝트 결정
+        skipped = 0
         if project_ids:
             targets = [(pid, pid) for pid in project_ids]
         else:
             projects = load_projects()
             targets = [(alias, info["id"]) for alias, info in list(projects.items())[:20]]
+            skipped = len(projects) - len(targets)
 
         if not targets:
             raise ValidationError("검색할 프로젝트가 없습니다. dooray_discover_projects를 먼저 실행하세요.")
 
         results = []
+        failures = []
         for label, pid in targets:
             try:
                 resolved = self._resolve_project(pid)
@@ -1996,14 +1999,28 @@ class DoorayClient:
                             for t in matched[:10]
                         ],
                     })
-            except Exception:
-                continue
+            except Exception as e:
+                failures.append({"프로젝트": label, "오류": str(e)[:200]})
+
+        # 전부 실패했는데 "0건"으로 답하면 없는 것으로 오해한다
+        if len(failures) == len(targets):
+            raise ValidationError(
+                f"프로젝트 {len(targets)}개를 모두 검색하지 못했습니다. 첫 오류: {failures[0]['오류']}"
+            )
 
         total = sum(r["매칭"] for r in results)
-        return {
+        response = {
             "검색어": keyword,
-            "검색_프로젝트수": len(targets),
+            "검색_프로젝트수": len(targets) - len(failures),
             "매칭_프로젝트수": len(results),
             "총_매칭": total,
             "결과": results,
         }
+        if failures:
+            response["검색_실패"] = failures
+        if skipped:
+            response["안내"] = (
+                f"등록된 프로젝트 중 {skipped}개는 검색하지 않았습니다. "
+                "project_ids로 대상을 지정하세요."
+            )
+        return response
