@@ -91,7 +91,7 @@ def step_2_deps():
     try:
         subprocess.run(
             [sys.executable, "-m", "pip", "install", "-q",
-             "mcp[cli]", "requests", "python-dotenv"],
+             "mcp[cli]<2", "requests", "python-dotenv"],
             check=True,
             capture_output=True,
         )
