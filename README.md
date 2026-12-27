@@ -73,7 +73,7 @@ Claude Code에서 자연어로 요청하세요:
 ## 수동 설치 (setup.py 없이)
 
 ```bash
-pip install mcp[cli] requests python-dotenv
+pip install "mcp[cli]<2" requests python-dotenv
 cp .env.example .env
 # .env 파일에 API 토큰 입력
 claude mcp add dooray-mcp -s user -- python /path/to/dooray-mcp/run_server.py
