@@ -68,7 +68,7 @@ python setup.py     # 설치 마법사: 토큰 입력 → 의존성 설치 → M
 ### 수동 설치 (마법사 없이)
 
 ```bash
-pip install "mcp[cli]" requests python-dotenv
+pip install "mcp[cli]<2" requests python-dotenv
 cp .env.example .env      # .env에 API 토큰, 테넌트 ID 입력
 claude mcp add dooray-mcp -s user -- python /절대경로/dooray-mcp/run_server.py
 ```
